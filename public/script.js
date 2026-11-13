@@ -1,38 +1,38 @@
 const socket = io();
 
-const fileInput = document.getElementById('fileInput');
-const fileList = document.getElementById('fileList');
+const fileInput = document.getElementById("fileInput");
+const fileList = document.getElementById("fileList");
 let files = [];
 
 // Add paste event listener for automatic image uploads
-document.addEventListener('paste', handlePaste);
+document.addEventListener("paste", handlePaste);
 
-window.addEventListener('dragover', (e) => e.preventDefault());
-window.addEventListener('drop', (e) => e.preventDefault());
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => e.preventDefault());
 
-socket.on('textChange', (text) => {
-  const textArea = document.getElementById('textArea');
+socket.on("textChange", (text) => {
+  const textArea = document.getElementById("textArea");
   textArea.value = text.data;
 });
 
-socket.on('fileListUpdate', (filesArr) => {
+socket.on("fileListUpdate", (filesArr) => {
   files = filesArr;
   renderFileList();
 });
 
 function handleTextChange() {
-  const textArea = document.getElementById('textArea');
+  const textArea = document.getElementById("textArea");
   const text = textArea.value;
-  socket.emit('textChange', text);
+  socket.emit("textChange", text);
 }
 
 function handleCopy() {
-  const textArea = document.getElementById('textArea');
+  const textArea = document.getElementById("textArea");
   const cursorStart = textArea.selectionStart;
   const cursorEnd = textArea.selectionEnd;
   textArea.select();
   textArea.setSelectionRange(0, 99999);
-  document.execCommand('copy');
+  document.execCommand("copy");
   textArea.setSelectionRange(cursorStart, cursorEnd);
   textArea.focus();
 }
@@ -42,26 +42,31 @@ const CHUNK_SIZE = 10 * 1024 * 1024; // 10 MB
 async function uploadFileChunked(file) {
   const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
   const startTime = performance.now();
-  
-  const display = document.getElementById('speedDisplay');
+
+  const display = document.getElementById("speedDisplay");
   if (display) {
     display.textContent = `Uploading "${file.name}": 0%`;
   }
-  
+
   for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
     const start = chunkIndex * CHUNK_SIZE;
     const end = Math.min(start + CHUNK_SIZE, file.size);
     const chunk = file.slice(start, end);
     const buffer = await chunk.arrayBuffer();
-    
+
     await new Promise((resolve) => {
-      socket.emit('uploadChunk', {
-        name: file.name,
-        chunkIndex,
-        totalChunks
-      }, new Uint8Array(buffer), () => {
-        resolve();
-      });
+      socket.emit(
+        "uploadChunk",
+        {
+          name: file.name,
+          chunkIndex,
+          totalChunks,
+        },
+        new Uint8Array(buffer),
+        () => {
+          resolve();
+        },
+      );
     });
 
     const percent = Math.round(((chunkIndex + 1) / totalChunks) * 100);
@@ -69,14 +74,16 @@ async function uploadFileChunked(file) {
       display.textContent = `Uploading "${file.name}": ${percent}%`;
     }
   }
-  
+
   const endTime = performance.now();
   const durationSeconds = (endTime - startTime) / 1000;
-  const speedMbps = ((file.size * 8) / 1_000_000) / durationSeconds;
+  const speedMbps = (file.size * 8) / 1_000_000 / durationSeconds;
   const sizeInMB = file.size / (1024 * 1024);
-  
-  console.log(`Uploaded ${file.name}: ${sizeInMB.toFixed(2)} MB in ${durationSeconds.toFixed(3)}s (${speedMbps.toFixed(2)} Mbps)`);
-  updateSpeedDisplay('upload', speedMbps);
+
+  console.log(
+    `Uploaded ${file.name}: ${sizeInMB.toFixed(2)} MB in ${durationSeconds.toFixed(3)}s (${speedMbps.toFixed(2)} Mbps)`,
+  );
+  updateSpeedDisplay("upload", speedMbps, durationSeconds);
 }
 
 async function handleDrop(e) {
@@ -99,11 +106,11 @@ async function handlePaste(e) {
   if (!items) return;
 
   for (let item of items) {
-    if (item.type.indexOf('image') !== -1) {
+    if (item.type.indexOf("image") !== -1) {
       const file = item.getAsFile();
       if (file) {
-        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const extension = file.name.split('.').pop() || 'png';
+        const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+        const extension = file.name.split(".").pop() || "png";
         const fileName = `image-${timestamp}.${extension}`;
         const renamedFile = new File([file], fileName, { type: file.type });
         await uploadFileChunked(renamedFile);
@@ -118,17 +125,17 @@ async function downloadFile(url, fileName) {
 
   const startTime = performance.now();
   let loadedBytes = 0;
-  
-  const display = document.getElementById('speedDisplay');
+
+  const display = document.getElementById("speedDisplay");
   if (display) {
     display.textContent = `Downloading "${fileName}": 0%`;
   }
-  
+
   try {
     const response = await fetch(downloadUrl);
-    if (!response.ok) throw new Error('Network response was not ok');
-    
-    const contentLength = +response.headers.get('Content-Length');
+    if (!response.ok) throw new Error("Network response was not ok");
+
+    const contentLength = +response.headers.get("Content-Length");
     const chunks = [];
     const reader = response.body.getReader();
     while (true) {
@@ -136,7 +143,7 @@ async function downloadFile(url, fileName) {
       if (done) break;
       chunks.push(value);
       loadedBytes += value.length;
-      
+
       if (display) {
         if (contentLength) {
           const percent = Math.round((loadedBytes / contentLength) * 100);
@@ -148,24 +155,29 @@ async function downloadFile(url, fileName) {
     }
     const endTime = performance.now();
     const durationSeconds = (endTime - startTime) / 1000;
-    const speedMbps = ((loadedBytes * 8) / 1_000_000) / durationSeconds;
+    const speedMbps = (loadedBytes * 8) / 1_000_000 / durationSeconds;
     const sizeInMB = loadedBytes / (1024 * 1024);
-    
-    console.log(`Downloaded ${fileName}: ${sizeInMB.toFixed(2)} MB in ${durationSeconds.toFixed(3)}s (${speedMbps.toFixed(2)} Mbps)`);
-    updateSpeedDisplay('download', speedMbps);
+
+    console.log(
+      `Downloaded ${fileName}: ${sizeInMB.toFixed(2)} MB in ${durationSeconds.toFixed(3)}s (${speedMbps.toFixed(2)} Mbps)`,
+    );
+    updateSpeedDisplay("download", speedMbps, durationSeconds);
 
     // Trigger the actual <a> tag download using a blob from the fetched chunks
     const blob = new Blob(chunks);
     const blobUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = blobUrl;
     a.download = fileName;
     a.click();
     setTimeout(() => URL.revokeObjectURL(blobUrl), 100);
   } catch (error) {
-    console.error('Failed to measure download speed, falling back to direct download:', error);
-    if (display) display.textContent = '';
-    const a = document.createElement('a');
+    console.error(
+      "Failed to measure download speed, falling back to direct download:",
+      error,
+    );
+    if (display) display.textContent = "";
+    const a = document.createElement("a");
     a.href = downloadUrl;
     a.download = fileName;
     a.click();
@@ -174,16 +186,16 @@ async function downloadFile(url, fileName) {
 
 function handleDownloadAll() {
   if (!files.length) {
-    return alert('No files to download.');
+    return alert("No files to download.");
   }
   files.forEach(({ url, name }) => downloadFile(url, name));
 }
 
 function renderFileList() {
-  fileList.innerHTML = '';
+  fileList.innerHTML = "";
   files.forEach((file) => {
-    const fileRow = document.createElement('div');
-    fileRow.className = 'file-row courier-prime-regular';
+    const fileRow = document.createElement("div");
+    fileRow.className = "file-row courier-prime-regular";
 
     fileRow.innerHTML = `
       <a href="${file.url}" target="_blank" class="file-name"><span>${file.name}</span></a>
@@ -201,9 +213,9 @@ function renderFileList() {
   });
 }
 
-function updateSpeedDisplay(direction, speedMbps) {
-  const display = document.getElementById('speedDisplay');
+function updateSpeedDisplay(direction, speedMbps, durationSeconds) {
+  const display = document.getElementById("speedDisplay");
   if (display) {
-    display.textContent = `${direction === 'upload' ? 'Upload' : 'Download'}: ${speedMbps.toFixed(2)} Mbps`;
+    display.textContent = `${direction === "upload" ? "Upload" : "Download"}: ${speedMbps.toFixed(2)} Mbps | ${durationSeconds.toFixed(2)} s`;
   }
 }
